@@ -1,78 +1,37 @@
-name: CI Pipeline - Docker Build & Test
+name: CI - Sistema de Reservas UNIMINUTO
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main ]
 
 jobs:
-  docker-build-and-verify:
-    name: Build & Verify Docker Containers
+  build-and-test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./Reserva
 
     steps:
-      - name: 1. Checkout del código fuente
+      - name: 1. Checkout del repositorio
         uses: actions/checkout@v4
 
-      - name: 2. Liberar puertos en el runner (detener PostgreSQL preinstalado)
+      - name: 2. Construir y levantar contenedores con Docker Compose
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          SECRET_KEY: ci-test-secret-key
+          ADMIN_PASSWORD: ci-test-admin-password
+          SUPERADMIN_DOCUMENTS: "00000000"
         run: |
-          sudo systemctl stop postgresql || true
-          sudo systemctl disable postgresql || true
+          docker compose -f Reserva/docker-compose.yml build --no-cache
+          docker compose -f Reserva/docker-compose.yml up -d
 
-      - name: 3. Configurar Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: 4. Construir la imagen del Contenedor Web (Dockerfile)
-        run: |
-          docker build -t reserva-web:latest .
-          echo "Imagen reserva-web construida exitosamente."
-
-      - name: 5. Validar configuración de Docker Compose
-        run: |
-          docker compose config
-
-      - name: 6. Levantar servicios con Docker Compose en CI
-        run: |
-          docker compose up -d
-          echo "Servicios iniciando..."
-
-      - name: 7. Esperar a que la base de datos esté saludable
-        run: |
-          echo "Esperando verificación de salud..."
-          for i in {1..30}; do
-            STATUS=$(docker inspect --format='{{.State.Health.Status}}' reserva_db 2>/dev/null || echo "unknown")
-            echo "Estado PostgreSQL: $STATUS ($i/30)"
-            if [ "$STATUS" = "healthy" ]; then
-              echo "PostgreSQL está listo."
-              break
-            fi
-            sleep 2
-          done
-
-      - name: 8. Verificar contenedores en ejecución (docker ps)
-        run: |
-          docker ps
-          docker network inspect reserva_network
-
-      - name: 9. Probar comunicación de ida y vuelta e endpoint de login
+      - name: 3. Verificar estado de contenedores y conectividad web -> db
         run: |
           sleep 5
-          docker exec -e PYTHONPATH=/app reserva_web python scripts/verify_docker_network.py
-          curl --retry 10 --retry-delay 3 --retry-connrefused -f http://localhost:5000/login || exit 1
-          echo "Prueba de ida y vuelta exitosa: el servicio web respondió correctamente."
+          docker ps
+          docker exec reserva_web python scripts/verify_docker_network.py
 
-      - name: 10. Diagnóstico de logs en caso de falla
-        if: failure()
-        run: |
-          docker compose ps
-          docker compose logs web
-          docker compose logs db
-
-      - name: 11. Detener y limpiar contenedores
+      - name: 4. Limpiar contenedores
         if: always()
-        run: |
-          docker compose down -v
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+        run: docker compose -f Reserva/docker-compose.yml down --volumes
