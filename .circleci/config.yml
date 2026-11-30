@@ -1,0 +1,46 @@
+version: 2.1
+
+jobs:
+  build-test-and-push:
+    machine:
+      image: ubuntu-2204:current
+    steps:
+      - checkout
+
+      - run:
+          name: 1. Construir y levantar contenedores con Docker Compose
+          command: |
+            export SECRET_KEY="ci-test-secret-key"
+            export ADMIN_PASSWORD="ci-test-admin-password"
+            export SUPERADMIN_DOCUMENTS="00000000"
+            docker compose -f Reserva/docker-compose.yml build
+            docker compose -f Reserva/docker-compose.yml up -d
+
+      - run:
+          name: 2. Verificar conectividad web -> db
+          command: |
+            sleep 5
+            docker ps
+            docker exec reserva_web python scripts/verify_docker_network.py
+
+      - run:
+          name: 3. Publicar imagen Docker en GitHub Container Registry (GHCR)
+          command: |
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u dropepavp --password-stdin
+            SHORT_SHA=$(echo "$CIRCLE_SHA1" | cut -c1-7)
+            docker build -t ghcr.io/dropepavp/sistema-reservas-uniminuto:latest -t ghcr.io/dropepavp/sistema-reservas-uniminuto:${SHORT_SHA} ./Reserva
+            docker push ghcr.io/dropepavp/sistema-reservas-uniminuto:latest
+            docker push ghcr.io/dropepavp/sistema-reservas-uniminuto:${SHORT_SHA}
+
+      - run:
+          name: 4. Limpiar contenedores de prueba
+          when: always
+          command: docker compose -f Reserva/docker-compose.yml down --volumes
+
+workflows:
+  ci-cd-pipeline:
+    jobs:
+      - build-test-and-push:
+          filters:
+            branches:
+              only: main
