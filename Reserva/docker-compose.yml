@@ -75,4 +75,3 @@ networks:
 volumes:
   db_data:
     name: reserva_db_data
-
