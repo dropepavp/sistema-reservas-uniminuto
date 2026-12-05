@@ -19,7 +19,7 @@ app = create_app()
 def verificar_comunicacion():
     print("==================================================================")
     print(" VERIFICACION DE COMUNICACION ENTRE CONTENEDORES (CRITERIO 5) ")
-    print(" Version en ejecucion: v1.2.1 - Sustentacion CI/CD Multiplataforma ")
+    print(" Version en ejecucion: v1.2.2 - Sustentacion CI/CD Multiplataforma ")
     print("==================================================================")
     print("-> Conectando a PostgreSQL mediante el host DNS 'db'...")
 
@@ -35,7 +35,7 @@ def verificar_comunicacion():
         db.session.commit()
 
         # 2. Operación de IDA: Insertar dato real
-        mensaje_prueba = "Operacion exitosa de ida y vuelta: Contenedor 'web' -> 'db' (v1.2.1)"
+        mensaje_prueba = "Operacion exitosa de ida y vuelta: Contenedor 'web' -> 'db' (v1.2.2)"
         db.session.execute(
             text("INSERT INTO test_comunicacion (mensaje) VALUES (:msg);"),
             {"msg": mensaje_prueba}
